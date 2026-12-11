@@ -46,6 +46,7 @@ from pygments.lexer import (  # type: ignore[attr-defined]
     RegexLexer,
     bygroups,
     do_insertions,
+    this,
     using,
 )
 from pygments.lexers import (
@@ -91,10 +92,12 @@ __all__ = [
 ]
 
 
+# Cell magics that run IPython input retain the IPython lexer for their body.
+# Magics that run a separate interpreter or accept literal file contents do not.
 ipython_tokens: list[tuple[str, Any]] = [
     (
         r"(?s)(\s*)(%%capture)([^\n]*\n)(.*)",
-        bygroups(Text, Operator, Text, using(Python3Lexer)),
+        bygroups(Text, Operator, Text, using(this)),
     ),
     (
         r"(?s)(\s*)(%%debug)([^\n]*\n)(.*)",
@@ -122,7 +125,7 @@ ipython_tokens: list[tuple[str, Any]] = [
     ),
     (
         r"(?s)(\s*)(%%prun)([^\n]*\n)(.*)",
-        bygroups(Text, Operator, Text, using(Python3Lexer)),
+        bygroups(Text, Operator, Text, using(this)),
     ),
     (
         r"(?s)(\s*)(%%pypy)([^\n]*\n)(.*)",
@@ -146,11 +149,11 @@ ipython_tokens: list[tuple[str, Any]] = [
     ),
     (
         r"(?s)(\s*)(%%timeit)([^\n]*\n)(.*)",
-        bygroups(Text, Operator, Text, using(Python3Lexer)),
+        bygroups(Text, Operator, Text, using(this)),
     ),
     (
         r"(?s)(\s*)(%%time)([^\n]*\n)(.*)",
-        bygroups(Text, Operator, Text, using(Python3Lexer)),
+        bygroups(Text, Operator, Text, using(this)),
     ),
     (
         r"(?s)(\s*)(%%writefile)([^\n]*\n)(.*)",
