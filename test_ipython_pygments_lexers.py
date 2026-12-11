@@ -5,15 +5,12 @@
 
 import pygments.lexers
 import pytest
-from pygments import __version__ as pygments_version
 from pygments.lexers import BashLexer
 from pygments.token import Token
 
 import ipython_pygments_lexers as lexers
 
-pyg214 = tuple(int(x) for x in pygments_version.split(".")[:2]) >= (2, 14)
-
-TOKEN_WS = Token.Text.Whitespace if pyg214 else Token.Text
+TOKEN_WS = Token.Text.Whitespace
 
 EXPECTED_LEXER_NAMES = [
     cls.name for cls in [lexers.IPythonConsoleLexer, lexers.IPython3Lexer]
@@ -21,13 +18,13 @@ EXPECTED_LEXER_NAMES = [
 
 
 @pytest.mark.parametrize("expected_lexer", EXPECTED_LEXER_NAMES)
-def test_pygments_entry_points(expected_lexer: str):
+def test_pygments_entry_points(expected_lexer: str) -> None:
     """Check whether the ``entry_points`` for ``pygments.lexers`` are correct."""
     all_pygments_lexer_names = {l[0] for l in pygments.lexers.get_all_lexers()}
     assert expected_lexer in all_pygments_lexer_names
 
 
-def test_plain_python():
+def test_plain_python() -> None:
     lexer = lexers.IPythonLexer()
     fragment_2 = "x != y\n"
     tokens_2 = [
@@ -41,7 +38,7 @@ def test_plain_python():
     assert tokens_2[:-1] == list(lexer.get_tokens(fragment_2))[:-1]
 
 
-def test_shell_commands():
+def test_shell_commands() -> None:
     lexer = lexers.IPythonLexer()
     bash_lexer = BashLexer()
     fragment = "!echo $HOME\n"
@@ -53,9 +50,7 @@ def test_shell_commands():
     assert bash_tokens[:-1] == ipylex_token[:-1]
 
     fragment_2 = "!" + fragment
-    tokens_2 = [
-        (Token.Operator, "!!"),
-    ] + bash_tokens[1:]
+    tokens_2 = [(Token.Operator, "!!"), *bash_tokens[1:]]
     assert tokens_2[:-1] == list(lexer.get_tokens(fragment_2))[:-1]
 
     fragment_2 = "\t %%!\n" + fragment[1:]
@@ -63,7 +58,8 @@ def test_shell_commands():
         (Token.Text, "\t "),
         (Token.Operator, "%%!"),
         (Token.Text, "\n"),
-    ] + bash_tokens[1:]
+        *bash_tokens[1:],
+    ]
     assert tokens_2 == list(lexer.get_tokens(fragment_2))
 
     fragment_2 = "x = " + fragment
@@ -72,7 +68,8 @@ def test_shell_commands():
         (Token.Text, " "),
         (Token.Operator, "="),
         (Token.Text, " "),
-    ] + bash_tokens
+        *bash_tokens,
+    ]
     assert tokens_2[:-1] == list(lexer.get_tokens(fragment_2))[:-1]
 
     fragment_2 = "x, = " + fragment
@@ -82,7 +79,8 @@ def test_shell_commands():
         (Token.Text, " "),
         (Token.Operator, "="),
         (Token.Text, " "),
-    ] + bash_tokens
+        *bash_tokens,
+    ]
     assert tokens_2[:-1] == list(lexer.get_tokens(fragment_2))[:-1]
 
     fragment_2 = "x, = %sx " + fragment[1:]
@@ -95,11 +93,12 @@ def test_shell_commands():
         (Token.Operator, "%"),
         (Token.Keyword, "sx"),
         (TOKEN_WS, " "),
-    ] + bash_tokens[1:]
+        *bash_tokens[1:],
+    ]
     assert tokens_2[:-1] == list(lexer.get_tokens(fragment_2))[:-1]
 
 
-def test_magics():
+def test_magics() -> None:
     lexer = lexers.IPythonLexer()
     fragment_2 = "f = %R function () {}\n"
     tokens_2 = [
@@ -123,7 +122,7 @@ def test_magics():
     assert tokens_2[:-1] == list(lexer.get_tokens(fragment_2))[:-1]
 
 
-def test_help():
+def test_help() -> None:
     lexer = lexers.IPythonLexer()
     fragment_2 = " ?math.sin\n"
     tokens_2 = [
@@ -143,7 +142,7 @@ def test_help():
     assert tokens == list(lexer.get_tokens(fragment))
 
 
-def test_cell_magics():
+def test_cell_magics() -> None:
     lexer = lexers.IPythonLexer()
     fragment = "%%writefile -a foo.py\nif a == b:\n    pass"
     tokens = [
@@ -205,7 +204,7 @@ def test_cell_magics():
 
 
 @pytest.mark.parametrize("magic", ["%%time", "%%timeit", "%%capture", "%%prun"])
-def test_shell_commands_inside_ipython_input_cell_magics(magic):
+def test_shell_commands_inside_ipython_input_cell_magics(magic: str) -> None:
     """Shell escapes keep working inside cell magics that run IPython input.
 
     ``%%time``, ``%%timeit``, ``%%capture`` and ``%%prun`` all pass their body
@@ -227,7 +226,7 @@ def test_shell_commands_inside_ipython_input_cell_magics(magic):
 
 
 @pytest.mark.parametrize("magic", ["%%debug", "%%python", "%%writefile foo.py"])
-def test_no_shell_commands_where_the_body_is_not_ipython_input(magic):
+def test_no_shell_commands_where_the_body_is_not_ipython_input(magic: str) -> None:
     """A ``!`` is not a shell escape in cell magics that do not run IPython input.
 
     ``%%debug`` runs the body under pdb, ``%%python`` runs it in a separate
@@ -240,16 +239,12 @@ def test_no_shell_commands_where_the_body_is_not_ipython_input(magic):
     assert (Token.Operator, "!") not in tokens
 
 
-def test_python_still_lexes_inside_a_timing_magic():
+def test_python_still_lexes_inside_a_timing_magic() -> None:
     """Delegating to this lexer's root keeps ordinary Python highlighting."""
     lexer = lexers.IPythonLexer()
     fragment = "%%time\nimport math\n"
-    tokens = [
-        (Token.Operator, "%%time"),
-        (Token.Text, "\n"),
-        (Token.Keyword.Namespace, "import"),
-        (TOKEN_WS, " "),
-        (Token.Name.Namespace, "math"),
-        (TOKEN_WS, "\n"),
-    ]
-    assert tokens[:-1] == list(lexer.get_tokens(fragment))[:-1]
+    tokens = list(lexer.get_tokens(fragment))
+    assert tokens[:2] == [(Token.Operator, "%%time"), (Token.Text, "\n")]
+    # Compare with plain IPython input rather than pinning Pygments-version
+    # dependent whitespace token types.
+    assert tokens[2:] == list(lexer.get_tokens("import math\n"))
