@@ -3,66 +3,120 @@ name: Tests
 on:
   push:
     branches: [ main ]
-    tags: [ '*' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+  # Called by publish.yml so a release runs the same checks and build.
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  tests:
-
+  lint:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13"]
-
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
-
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v6
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
-        python-version: ${{ matrix.python-version }}
+        persist-credentials: false
 
-    - uses: actions/cache@v4
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
-        path: ~/.cache/pip
-        key: ${{ runner.os }}-${{ matrix.python-version }}-pip-${{ hashFiles('pyproject.toml') }}
+        python-version: "3.15"
 
     - name: Install dependencies
       run: |
         python3 -m pip install --upgrade pip
-        python3 -m pip install "." pytest
+        python3 -m pip install . --group lint
+
+    - name: Ruff lint
+      run: python3 -m ruff check --output-format=github .
+
+    - name: Ruff format
+      run: python3 -m ruff format --check --diff .
+
+    - name: Mypy
+      run: python3 -m mypy
+
+  tests:
+    name: tests (Python ${{ matrix.python-version }}${{ matrix.pygments && format(', pygments{0}', matrix.pygments) || '' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        pygments: [""]  # latest
+        include:
+          # Oldest supported Pygments, to keep the lower bound honest. This is
+          # a separate job because it differs from the [""] axis value.
+          - python-version: "3.11"
+            pygments: "==2.14.0"
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ matrix.python-version }}
+
+    - name: Install dependencies
+      env:
+        PYGMENTS_SPEC: ${{ matrix.pygments }}
+      run: |
+        python3 -m pip install --upgrade pip
+        python3 -m pip install . --group test "pygments${PYGMENTS_SPEC}"
 
     - name: Test with pytest
       run: |
         python3 -m pytest -v
 
-  publish:
+  build:
     runs-on: ubuntu-latest
-    if: ${{ startsWith(github.ref, 'refs/tags/') }}
-    needs: tests
-    permissions:
-      id-token: write  # OIDC for uploading to PyPI
-
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version: "3.x"
+
+      - name: Check tag matches __version__
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          version=$(python3 -c 'import re, pathlib; print(re.search(r"^__version__ = \"(.+)\"", pathlib.Path("ipython_pygments_lexers/__init__.py").read_text(), re.M).group(1))')
+          if [ "${GITHUB_REF_NAME}" != "${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match __version__ ${version}"
+            exit 1
+          fi
 
       - name: Build packages
         run: |
+          python3 -m pip install --upgrade pip
           python3 -m pip install build
           python3 -m build
 
-      - name: Publish package distributions to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Test the built wheel
+        run: |
+          python3 -m pip install dist/*.whl --group test
+          cd "${RUNNER_TEMP}"
+          python3 -m pytest --import-mode=importlib "${GITHUB_WORKSPACE}/test_ipython_pygments_lexers.py"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
