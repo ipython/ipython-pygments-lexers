@@ -76,9 +76,9 @@ jobs:
         python3 -m pip install --upgrade pip
         python3 -m pip install . --group test "pygments${PYGMENTS_SPEC}"
 
-    - name: Test with pytest
-      run: |
-        python3 -m pytest -v
+    - name: Test the installed package
+      # Keep both Python and pytest from adding the checkout to sys.path.
+      run: python3 -P -m pytest --import-mode=importlib -v
 
   build:
     runs-on: ubuntu-latest
